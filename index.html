@@ -11,10 +11,31 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
+    #printExportArea { display: none; }
     @media print {
-      header, nav, #formSection, .no-print { display: none !important; }
+      header, nav, #formSection, #rittenListSection, #exportControlsCard, .no-print { display: none !important; }
       body { background: #ffffff !important; color: #000000 !important; padding: 0 !important; }
-      #rittenContainer > div { background: #ffffff !important; color: #000000 !important; border: 1px solid #cbd5e1 !important; break-inside: avoid; }
+      #printExportArea {
+        display: block !important;
+        color: #000000 !important;
+        background: #ffffff !important;
+        width: 100%;
+      }
+      #printExportArea table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 10px;
+      }
+      #printExportArea th, #printExportArea td {
+        border: 1px solid #334155;
+        padding: 4px 6px;
+        text-align: left;
+        vertical-align: top;
+      }
+      #printExportArea th {
+        background: #e2e8f0 !important;
+        font-weight: bold;
+      }
     }
   </style>
 </head>
@@ -45,21 +66,22 @@
   </nav>
 
   <!-- SECTIE 1: RITTEN & INVOER -->
-  <main id="view-ritten" class="max-w-3xl mx-auto p-4 space-y-6">
+  <main id="view-ritten" class="max-w-4xl mx-auto p-4 space-y-6">
 
     <!-- Formulier Kaart -->
     <section id="formSection" class="bg-slate-800 rounded-2xl p-5 border border-slate-700 shadow-xl space-y-4">
-      <div class="flex justify-between items-center gap-2">
+      <div class="flex flex-wrap justify-between items-center gap-2">
         <div>
           <h2 id="formTitle" class="text-base font-bold text-white">Nieuwe Rit</h2>
           <p id="editBanner" class="hidden text-xs text-amber-400 font-semibold mt-0.5"></p>
         </div>
-        <button onclick="resetForm()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg text-slate-300">
+        <button type="button" onclick="resetForm()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg text-slate-300">
           + Leeg formulier
         </button>
       </div>
 
       <input type="hidden" id="rowIndex" value="">
+      <input type="hidden" id="suppressAutoRemark" value="0">
 
       <!-- Status & Herhaling -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -139,35 +161,68 @@
         </div>
       </div>
 
-      <!-- Opmerking -->
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Opmerking (Automatisch + eigen tekst)</label>
+      <!-- Opmerking + knop om vaste tekst te wissen zonder dat deze terugkeert -->
+      <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/80 space-y-2">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <label class="block text-xs text-slate-400">Opmerking</label>
+          <button type="button" onclick="clearFixedRemark()" class="text-[11px] bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-md font-semibold">
+            🧹 Vaste tekst wissen (komt niet terug)
+          </button>
+        </div>
         <textarea id="opmerkingField" rows="2" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
       </div>
 
-      <button onclick="saveRit()" id="saveBtn" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-3 rounded-xl shadow-lg transition">
+      <button type="button" onclick="saveRit()" id="saveBtn" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-3 rounded-xl shadow-lg transition">
         💾 Opslaan in Google Sheet
       </button>
     </section>
 
-    <!-- Overzicht Lijst met PDF, Excel en Vernieuwen -->
-    <section class="space-y-3">
+    <!-- Periode Filter & Excel / PDF Export -->
+    <section id="exportControlsCard" class="bg-slate-800 rounded-2xl p-4 border border-slate-700 shadow-lg space-y-3 no-print">
       <div class="flex flex-wrap justify-between items-center gap-2">
-        <h3 class="text-base font-bold text-slate-200">Overzicht Ritten</h3>
-        <div class="flex flex-wrap gap-2 no-print">
-          <button type="button" onclick="exportPDF()" class="text-xs bg-rose-600 hover:bg-rose-500 text-white font-semibold px-3 py-1.5 rounded-lg shadow">
-            📄 PDF
+        <h3 class="text-sm font-bold text-amber-400">📅 Periode op Afspraak Datum (Excel & PDF Overzicht alle velden)</h3>
+        <button type="button" onclick="resetPeriodFilter()" class="text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1 rounded-lg">
+          Toon alle datums
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Afspraak vanaf datum</label>
+          <input type="date" id="filterVanDatum" onchange="renderRitten()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Afspraak tot en met datum</label>
+          <input type="date" id="filterTotDatum" onchange="renderRitten()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <span id="filterSummary" class="text-xs text-slate-400">Alle ritten geselecteerd</span>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="exportPDF()" class="text-xs bg-rose-600 hover:bg-rose-500 text-white font-semibold px-3.5 py-2 rounded-lg shadow">
+            📄 PDF Periode
           </button>
-          <button type="button" onclick="exportExcel()" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-3 py-1.5 rounded-lg shadow">
-            📊 Excel
-          </button>
-          <button type="button" onclick="loadData()" class="text-xs bg-slate-700 hover:bg-slate-600 text-amber-400 font-semibold px-3 py-1.5 rounded-lg">
-            🔄 Vernieuwen
+          <button type="button" onclick="exportExcel()" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-3.5 py-2 rounded-lg shadow">
+            📊 Excel Periode
           </button>
         </div>
       </div>
+    </section>
+
+    <!-- Overzicht Lijst -->
+    <section id="rittenListSection" class="space-y-3">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <h3 class="text-base font-bold text-slate-200">Overzicht Ritten</h3>
+        <button type="button" onclick="loadData()" class="text-xs bg-slate-700 hover:bg-slate-600 text-amber-400 font-semibold px-3 py-1.5 rounded-lg no-print">
+          🔄 Vernieuwen
+        </button>
+      </div>
       <div id="rittenContainer" class="space-y-3"></div>
     </section>
+
+    <!-- Afdruk / PDF Tabel met alle velden van de gekozen periode -->
+    <div id="printExportArea"></div>
   </main>
 
   <!-- SECTIE 2: DASHBOARD -->
@@ -253,6 +308,29 @@
     let chart1 = null;
     let chart2 = null;
 
+    const FIXED_REMARKS = [
+      'Op tijd vertrokken',
+      'Te laat vertrokken',
+      'Op tijd aangekomen',
+      'Te laat aangekomen'
+    ];
+
+    function getSuppressedRows() {
+      try {
+        return JSON.parse(localStorage.getItem('taxi_suppressed_remark_rows') || '[]');
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function setRowSuppressed(rowIndex, suppress) {
+      if (!rowIndex) return;
+      const list = new Set(getSuppressedRows());
+      if (suppress) list.add(Number(rowIndex));
+      else list.delete(Number(rowIndex));
+      localStorage.setItem('taxi_suppressed_remark_rows', JSON.stringify(Array.from(list)));
+    }
+
     function formatToSheetDate(isoString) {
       if (!isoString) return '';
       const d = new Date(isoString);
@@ -271,6 +349,10 @@
       const match = clean.match(/^(\d{2})[-/]?(\d{2})[-/]?(\d{4})\s+(\d{2}):(\d{2})$/);
       if (match) {
         return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]), Number(match[4]), Number(match[5]));
+      }
+      const dateOnlyMatch = clean.match(/^(\d{2})[-/]?(\d{2})[-/]?(\d{4})$/);
+      if (dateOnlyMatch) {
+        return new Date(Number(dateOnlyMatch[3]), Number(dateOnlyMatch[2]) - 1, Number(dateOnlyMatch[1]), 0, 0);
       }
       const fallback = new Date(clean);
       return isNaN(fallback.getTime()) ? null : fallback;
@@ -293,7 +375,24 @@
       recalculateLogic();
     }
 
-    function calculateRitStatusAndRemarks(afspraakDate, startDate, stopDate, currentRemark = '') {
+    // Verwijdert vaste automatische opmerkingen en voorkomt dat ze terugkeren bij deze rit
+    function clearFixedRemark() {
+      const el = document.getElementById('opmerkingField');
+      const parts = el.value
+        .split('|')
+        .map(s => s.trim())
+        .filter(s => s && !FIXED_REMARKS.includes(s));
+
+      el.value = parts.join(' | ');
+      document.getElementById('suppressAutoRemark').value = '1';
+
+      const rowIndex = document.getElementById('rowIndex').value;
+      if (rowIndex) {
+        setRowSuppressed(rowIndex, true);
+      }
+    }
+
+    function calculateRitStatusAndRemarks(afspraakDate, startDate, stopDate, currentRemark = '', suppressAuto = false) {
       const now = new Date();
       let status = 'Open';
       let autoRemarks = [];
@@ -317,25 +416,32 @@
           }
         }
 
-        if (startDate) {
-          if (startDate <= min15After) {
-            autoRemarks.push('Op tijd vertrokken');
-          } else {
-            autoRemarks.push('Te laat vertrokken');
+        if (!suppressAuto) {
+          if (startDate) {
+            if (startDate <= min15After) {
+              autoRemarks.push('Op tijd vertrokken');
+            } else {
+              autoRemarks.push('Te laat vertrokken');
+            }
           }
-        }
-        if (stopDate) {
-          if (stopDate <= min48After) {
-            autoRemarks.push('Op tijd aangekomen');
-          } else if (stopDate > afspraakDate) {
-            autoRemarks.push('Te laat aangekomen');
+          if (stopDate) {
+            if (stopDate <= min48After) {
+              autoRemarks.push('Op tijd aangekomen');
+            } else if (stopDate > afspraakDate) {
+              autoRemarks.push('Te laat aangekomen');
+            }
           }
         }
       }
 
-      const knownAuto = ['Op tijd vertrokken', 'Te laat vertrokken', 'Op tijd aangekomen', 'Te laat aangekomen'];
-      let manualParts = currentRemark.split('|').map(s => s.trim()).filter(s => s && !knownAuto.includes(s));
-      const combinedRemark = [...autoRemarks, ...manualParts].join(' | ');
+      const manualParts = currentRemark
+        .split('|')
+        .map(s => s.trim())
+        .filter(s => s && !FIXED_REMARKS.includes(s));
+
+      const combinedRemark = suppressAuto
+        ? manualParts.join(' | ')
+        : [...autoRemarks, ...manualParts].join(' | ');
 
       return { status, opmerking: combinedRemark };
     }
@@ -345,12 +451,13 @@
       const startVal = document.getElementById('startField').value;
       const stopVal = document.getElementById('stopField').value;
       const currentRemark = document.getElementById('opmerkingField').value;
+      const suppressAuto = document.getElementById('suppressAutoRemark').value === '1';
 
       const afspraakDate = afspraakVal ? new Date(afspraakVal) : null;
       const startDate = startVal ? new Date(startVal) : null;
       const stopDate = stopVal ? new Date(stopVal) : null;
 
-      const res = calculateRitStatusAndRemarks(afspraakDate, startDate, stopDate, currentRemark);
+      const res = calculateRitStatusAndRemarks(afspraakDate, startDate, stopDate, currentRemark, suppressAuto);
       document.getElementById('statusField').value = res.status;
       document.getElementById('opmerkingField').value = res.opmerking;
     }
@@ -433,7 +540,6 @@
       dl.innerHTML = items.map(item => `<option value="${item}">`).join('');
     }
 
-    // Rit opslaan: bij bewerken altijd in dezelfde rij (rowIndex), geen nieuwe rij
     async function saveRit() {
       const url = localStorage.getItem('taxi_script_url');
       if (!url) return openSettingsModal();
@@ -495,7 +601,6 @@
       }
     }
 
-    // Rit verwijderen uit Google Sheet
     async function deleteRit(rowIndex, bestemming) {
       const url = localStorage.getItem('taxi_script_url');
       if (!url) return openSettingsModal();
@@ -512,6 +617,7 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action: 'deleteRit', rowIndex: Number(rowIndex) })
         });
+        setRowSuppressed(rowIndex, false);
         if (document.getElementById('rowIndex').value === String(rowIndex)) {
           resetForm();
         }
@@ -521,18 +627,52 @@
       }
     }
 
+    function getFilteredRitten() {
+      const vanStr = document.getElementById('filterVanDatum').value;
+      const totStr = document.getElementById('filterTotDatum').value;
+
+      const vanDate = vanStr ? new Date(`${vanStr}T00:00:00`) : null;
+      const totDate = totStr ? new Date(`${totStr}T23:59:59`) : null;
+
+      return rittenData.filter(rit => {
+        if (!vanDate && !totDate) return true;
+        const afspraakObj = parseSheetDateToDateObj(rit.afspraak);
+        if (!afspraakObj) return false;
+        if (vanDate && afspraakObj < vanDate) return false;
+        if (totDate && afspraakObj > totDate) return false;
+        return true;
+      });
+    }
+
+    function resetPeriodFilter() {
+      document.getElementById('filterVanDatum').value = '';
+      document.getElementById('filterTotDatum').value = '';
+      renderRitten();
+    }
+
     function renderRitten() {
       const container = document.getElementById('rittenContainer');
-      if (rittenData.length === 0) {
-        container.innerHTML = '<p class="text-sm text-slate-400 text-center py-6">Nog geen ritten gevonden.</p>';
+      const filtered = getFilteredRitten();
+      const vanStr = document.getElementById('filterVanDatum').value;
+      const totStr = document.getElementById('filterTotDatum').value;
+      const suppressedSet = new Set(getSuppressedRows());
+
+      const periodeTekst = (vanStr || totStr)
+        ? `Periode: ${vanStr || 'begin'} t/m ${totStr || 'einde'} — ${filtered.length} rit(ten)`
+        : `Alle ritten geselecteerd (${filtered.length})`;
+      document.getElementById('filterSummary').textContent = periodeTekst;
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<p class="text-sm text-slate-400 text-center py-6">Geen ritten gevonden voor deze periode.</p>';
         return;
       }
 
-      container.innerHTML = [...rittenData].reverse().map(rit => {
+      container.innerHTML = [...filtered].reverse().map(rit => {
         const aDate = parseSheetDateToDateObj(rit.afspraak);
         const sDate = parseSheetDateToDateObj(rit.start);
         const eDate = parseSheetDateToDateObj(rit.stop);
-        const live = calculateRitStatusAndRemarks(aDate, sDate, eDate, rit.opmerking);
+        const suppress = suppressedSet.has(Number(rit.rowIndex));
+        const live = calculateRitStatusAndRemarks(aDate, sDate, eDate, rit.opmerking, suppress);
 
         let badgeColor = 'bg-slate-700 text-slate-200';
         if (live.status.includes('Te laat')) badgeColor = 'bg-rose-500/20 text-rose-400 border border-rose-500/40';
@@ -563,7 +703,6 @@
             </div>
             ${live.opmerking ? `<p class="text-xs text-amber-300/90 bg-slate-900/70 px-2.5 py-1.5 rounded-lg">${live.opmerking}</p>` : ''}
 
-            <!-- Actieknoppen: Bewerken en Verwijderen -->
             <div class="flex justify-end gap-2 pt-2 border-t border-slate-700/70 no-print">
               <button type="button" onclick='editRit(${JSON.stringify(rit).replace(/'/g, "&#39;")})' class="px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-xs font-semibold transition">
                 ✏️ Bewerken
@@ -578,7 +717,9 @@
     }
 
     function editRit(rit) {
+      const suppress = getSuppressedRows().includes(Number(rit.rowIndex));
       document.getElementById('rowIndex').value = rit.rowIndex || '';
+      document.getElementById('suppressAutoRemark').value = suppress ? '1' : '0';
       document.getElementById('formTitle').textContent = 'Rit Bewerken';
       const banner = document.getElementById('editBanner');
       banner.textContent = `Bewerkt bestaande rij #${rit.rowIndex} — wordt opgeslagen in dezelfde rij`;
@@ -592,13 +733,19 @@
       document.getElementById('tussenstopField').value = rit.tussenstop || '';
       document.getElementById('chauffeurField').value = rit.chauffeur || '';
       document.getElementById('bedrijfField').value = rit.bedrijf || '';
-      document.getElementById('opmerkingField').value = rit.opmerking || '';
+
+      const cleanRemark = suppress
+        ? (rit.opmerking || '').split('|').map(s => s.trim()).filter(s => s && !FIXED_REMARKS.includes(s)).join(' | ')
+        : (rit.opmerking || '');
+
+      document.getElementById('opmerkingField').value = cleanRemark;
       recalculateLogic();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function resetForm() {
       document.getElementById('rowIndex').value = '';
+      document.getElementById('suppressAutoRemark').value = '0';
       document.getElementById('formTitle').textContent = 'Nieuwe Rit';
       const banner = document.getElementById('editBanner');
       banner.textContent = '';
@@ -616,46 +763,61 @@
       document.getElementById('opmerkingField').value = '';
     }
 
-    // PDF Export (opent print-/PDF-dialoog van het overzicht)
-    function exportPDF() {
-      window.print();
-    }
-
-    // Excel Export (.xls bestand op basis van het rittenoverzicht)
-    function exportExcel() {
-      if (!rittenData || rittenData.length === 0) {
-        return alert('Geen ritten om te exporteren.');
-      }
-
+    function buildAllFieldsTableHtml(rows) {
       const headers = [
         'Status', 'Herhaling', 'Afspraak datum/tijd', 'Start datum/tijd',
         'Stop datum/tijd', 'Naar', 'Tussen stop', 'Chauffeur', 'Bedrijf', 'Opmerking'
       ];
+      let html = '<table><thead><tr>';
+      headers.forEach(h => { html += `<th>${escapeHtml(h)}</th>`; });
+      html += '</tr></thead><tbody>';
 
-      let tableHtml = '<table border="1"><thead><tr>';
-      headers.forEach(h => { tableHtml += `<th>${escapeHtml(h)}</th>`; });
-      tableHtml += '</tr></thead><tbody>';
-
-      rittenData.forEach(rit => {
+      rows.forEach(rit => {
         const cols = [
           rit.status, rit.herhaling, rit.afspraak, rit.start, rit.stop,
           rit.naar, rit.tussenstop, rit.chauffeur, rit.bedrijf, rit.opmerking
         ];
-        tableHtml += '<tr>';
-        cols.forEach(c => { tableHtml += `<td>${escapeHtml(c || '')}</td>`; });
-        tableHtml += '</tr>';
+        html += '<tr>';
+        cols.forEach(c => { html += `<td>${escapeHtml(c || '')}</td>`; });
+        html += '</tr>';
       });
 
-      tableHtml += '</tbody></table>';
+      html += '</tbody></table>';
+      return html;
+    }
+
+    function exportPDF() {
+      const rows = getFilteredRitten();
+      const vanStr = document.getElementById('filterVanDatum').value || 'Begin';
+      const totStr = document.getElementById('filterTotDatum').value || 'Einde';
+      const printArea = document.getElementById('printExportArea');
+
+      printArea.innerHTML = `
+        <h2 style="font-size:16px;margin-bottom:4px;">Taxi Beheer — Overzicht alle velden (Afspraakdatum)</h2>
+        <p style="font-size:11px;margin-bottom:10px;">Gekozen periode: <strong>${escapeHtml(vanStr)}</strong> t/m <strong>${escapeHtml(totStr)}</strong> (${rows.length} ritten)</p>
+        ${buildAllFieldsTableHtml(rows)}
+      `;
+      window.print();
+    }
+
+    function exportExcel() {
+      const rows = getFilteredRitten();
+      if (!rows || rows.length === 0) {
+        return alert('Geen ritten in de gekozen periode om te exporteren.');
+      }
+
+      const vanStr = document.getElementById('filterVanDatum').value || 'alle';
+      const totStr = document.getElementById('filterTotDatum').value || 'ritten';
+      const title = `Taxi Beheer — Periode ${vanStr} t/m ${totStr}`;
+      const tableHtml = `<p><strong>${escapeHtml(title)}</strong></p>${buildAllFieldsTableHtml(rows)}`;
 
       const blob = new Blob(
         ['\ufeff' + `<html><head><meta charset="UTF-8"></head><body>${tableHtml}</body></html>`],
         { type: 'application/vnd.ms-excel;charset=utf-8;' }
       );
       const link = document.createElement('a');
-      const vandaag = new Date().toISOString().slice(0, 10);
       link.href = URL.createObjectURL(blob);
-      link.download = `Taxi_Beheer_${vandaag}.xls`;
+      link.download = `Taxi_Beheer_${vanStr}_tot_${totStr}.xls`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -669,7 +831,6 @@
         .replace(/"/g, '&quot;');
     }
 
-    // Dashboard berekeningen & Grafieken
     function updateDashboard() {
       let opTijd = 0;
       let teLaat = 0;
