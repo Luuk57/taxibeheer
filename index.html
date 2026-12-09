@@ -39,7 +39,7 @@
 
   <!-- SECTIE 1: RITTEN & INVOER -->
   <main id="view-ritten" class="max-w-3xl mx-auto p-4 space-y-6">
-    
+
     <!-- Formulier Kaart -->
     <section class="bg-slate-800 rounded-2xl p-5 border border-slate-700 shadow-xl space-y-4">
       <div class="flex justify-between items-center">
@@ -152,7 +152,7 @@
 
   <!-- SECTIE 2: DASHBOARD -->
   <main id="view-dashboard" class="hidden max-w-4xl mx-auto p-4 space-y-6">
-    
+
     <!-- KPI Kaarten met Afbeeldingen/Iconen -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
       <!-- Op Tijd -->
@@ -403,7 +403,13 @@
       document.getElementById('syncStatus').textContent = '⏳ Synchroniseren...';
       try {
         const res = await fetch(url);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
         const json = await res.json();
+        if (json.status && json.status !== 'success') {
+          throw new Error(json.message || 'Script gaf foutstatus');
+        }
         rittenData = json.ritten || [];
 
         fillDatalist('naarList', json.instellingen?.naar || []);
@@ -414,7 +420,7 @@
         updateDashboard();
         document.getElementById('syncStatus').textContent = `✅ Verbonden (${rittenData.length} ritten)`;
       } catch (err) {
-        document.getElementById('syncStatus').textContent = '❌ Fout bij ophalen data';
+        document.getElementById('syncStatus').textContent = `❌ Fout bij ophalen data (${err.message})`;
       }
     }
 
@@ -470,12 +476,14 @@
       try {
         await fetch(url, {
           method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action: 'saveRit', rit, nieuweHerhaling })
         });
         resetForm();
-        await loadData();
+        setTimeout(() => loadData(), 800);
       } catch (e) {
-        alert('Opslaan mislukt. Controleer internetverbinding.');
+        alert('Opslaan mislukt: ' + e.message);
       } finally {
         btn.disabled = false;
         btn.textContent = '💾 Opslaan in Google Sheet';
