@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Taxi Beheer</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon-192.svg">
+  <link rel="apple-touch-icon" href="icon-192.svg">
+  <meta name="theme-color" content="#f59e0b">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen pb-20 font-sans">
+
+  <!-- Header -->
+  <header class="bg-slate-800 border-b border-slate-700 sticky top-0 z-30 px-4 py-3 flex items-center justify-between shadow-lg">
+    <div class="flex items-center gap-3">
+      <img src="icon-192.svg" alt="Taxi Logo" class="w-9 h-9 rounded-lg shadow">
+      <div>
+        <h1 class="text-lg font-bold text-amber-400 leading-tight">Taxi Beheer</h1>
+        <p id="syncStatus" class="text-xs text-slate-400">Klaar voor gebruik</p>
+      </div>
+    </div>
+    <button onclick="openSettingsModal()" class="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm">
+      ⚙️ Koppeling
+    </button>
+  </header>
+
+  <!-- Navigatie Tabs -->
+  <nav class="flex bg-slate-800 border-b border-slate-700">
+    <button onclick="switchTab('ritten')" id="tab-ritten" class="flex-1 py-3 text-sm font-semibold border-b-2 border-amber-400 text-amber-400">
+      🚖 Ritten & Invoer
+    </button>
+    <button onclick="switchTab('dashboard')" id="tab-dashboard" class="flex-1 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200">
+      📊 Dashboard
+    </button>
+  </nav>
+
+  <!-- SECTIE 1: RITTEN & INVOER -->
+  <main id="view-ritten" class="max-w-3xl mx-auto p-4 space-y-6">
+    
+    <!-- Formulier Kaart -->
+    <section class="bg-slate-800 rounded-2xl p-5 border border-slate-700 shadow-xl space-y-4">
+      <div class="flex justify-between items-center">
+        <h2 id="formTitle" class="text-base font-bold text-white">Nieuwe Rit / Bewerken</h2>
+        <button onclick="resetForm()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg text-slate-300">
+          + Leeg formulier
+        </button>
+      </div>
+
+      <input type="hidden" id="rowIndex" value="">
+
+      <!-- Status & Herhaling -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Status (Automatisch berekend)</label>
+          <input type="text" id="statusField" readonly value="Open" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-amber-400">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Herhaling</label>
+          <select id="herhalingField" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <option value="">Geen</option>
+            <option value="Elke dag">Elke dag</option>
+            <option value="Om de dag">Om de dag</option>
+            <option value="Ma-wo-vrij">Ma-wo-vrij</option>
+            <option value="Di-do-za">Di-do-za</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Afspraak datum/tijd -->
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Afspraak datum/tijd (DDMMJJJJ uu:mm)</label>
+        <input type="datetime-local" id="afspraakField" onchange="recalculateLogic()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+      </div>
+
+      <!-- Start datum/tijd + GROENE NU KNOP -->
+      <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/80">
+        <label class="block text-xs text-slate-400 mb-1">Start datum/tijd (Vertrek)</label>
+        <div class="flex gap-2">
+          <input type="datetime-local" id="startField" onchange="recalculateLogic()" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+          <button type="button" onclick="setNow('startField')" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-4 py-2 rounded-lg text-sm shadow transition">
+            NU
+          </button>
+          <button type="button" onclick="clearField('startField')" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-2.5 py-2 rounded-lg text-xs">✕</button>
+        </div>
+      </div>
+
+      <!-- Stop datum/tijd + RODE NU KNOP -->
+      <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/80">
+        <label class="block text-xs text-slate-400 mb-1">Stop datum/tijd (Aankomst)</label>
+        <div class="flex gap-2">
+          <input type="datetime-local" id="stopField" onchange="recalculateLogic()" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+          <button type="button" onclick="setNow('stopField')" class="bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold px-4 py-2 rounded-lg text-sm shadow transition">
+            NU
+          </button>
+          <button type="button" onclick="clearField('stopField')" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-2.5 py-2 rounded-lg text-xs">✕</button>
+        </div>
+      </div>
+
+      <!-- Zelflerende Dropdowns: Naar, Chauffeur, Bedrijf -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Naar (Zelflerend)</label>
+          <input list="naarList" id="naarField" placeholder="Kies of typ nieuw..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+          <datalist id="naarList"></datalist>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Chauffeur (Zelflerend)</label>
+          <input list="chauffeurList" id="chauffeurField" placeholder="Kies of typ nieuw..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+          <datalist id="chauffeurList"></datalist>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Bedrijf (Zelflerend)</label>
+          <input list="bedrijfList" id="bedrijfField" placeholder="Kies of typ nieuw..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+          <datalist id="bedrijfList"></datalist>
+        </div>
+      </div>
+
+      <!-- Tussenstop met GPS knop -->
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Tussenstop (Adres + Datum/Tijd via GPS)</label>
+        <div class="flex gap-2">
+          <input type="text" id="tussenstopField" placeholder="Druk op GPS voor huidig adres..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+          <button type="button" onclick="addGpsStop()" id="gpsBtn" class="bg-sky-600 hover:bg-sky-500 text-white font-semibold px-3 py-2 rounded-lg text-xs whitespace-nowrap">
+            📍 GPS Stop
+          </button>
+        </div>
+      </div>
+
+      <!-- Opmerking -->
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Opmerking (Automatisch + eigen tekst)</label>
+        <textarea id="opmerkingField" rows="2" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+      </div>
+
+      <button onclick="saveRit()" id="saveBtn" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-3 rounded-xl shadow-lg transition">
+        💾 Opslaan in Google Sheet
+      </button>
+    </section>
+
+    <!-- Overzicht Lijst -->
+    <section class="space-y-3">
+      <div class="flex justify-between items-center">
+        <h3 class="text-base font-bold text-slate-200">Recente & Geplande Ritten</h3>
+        <button onclick="loadData()" class="text-xs text-amber-400 hover:underline">🔄 Vernieuwen</button>
+      </div>
+      <div id="rittenContainer" class="space-y-3"></div>
+    </section>
+  </main>
+
+  <!-- SECTIE 2: DASHBOARD -->
+  <main id="view-dashboard" class="hidden max-w-4xl mx-auto p-4 space-y-6">
+    
+    <!-- KPI Kaarten met Afbeeldingen/Iconen -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Op Tijd -->
+      <div class="bg-slate-800 border border-emerald-500/30 rounded-2xl p-4 flex flex-col items-center text-center shadow-lg">
+        <div class="w-14 h-14 rounded-full bg-emerald-500/20 flex items-center justify-center mb-2">
+          <svg class="w-8 h-8 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <span class="text-xs text-slate-400 uppercase tracking-wider">Op Tijd</span>
+        <span id="statOpTijd" class="text-2xl font-extrabold text-emerald-400 mt-1">0</span>
+      </div>
+
+      <!-- Te Laat -->
+      <div class="bg-slate-800 border border-rose-500/30 rounded-2xl p-4 flex flex-col items-center text-center shadow-lg">
+        <div class="w-14 h-14 rounded-full bg-rose-500/20 flex items-center justify-center mb-2">
+          <svg class="w-8 h-8 text-rose-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <span class="text-xs text-slate-400 uppercase tracking-wider">Te Laat</span>
+        <span id="statTeLaat" class="text-2xl font-extrabold text-rose-400 mt-1">0</span>
+      </div>
+
+      <!-- Meest gebruikte Chauffeur -->
+      <div class="bg-slate-800 border border-amber-500/30 rounded-2xl p-4 flex flex-col items-center text-center shadow-lg">
+        <div class="w-14 h-14 rounded-full bg-amber-500/20 flex items-center justify-center mb-2">
+          <svg class="w-8 h-8 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+          </svg>
+        </div>
+        <span class="text-xs text-slate-400 uppercase tracking-wider">Top Chauffeur</span>
+        <span id="statTopChauffeur" class="text-base font-bold text-amber-400 mt-1 truncate w-full">-</span>
+        <span id="statTopChauffeurCount" class="text-xs text-slate-400">0 ritten</span>
+      </div>
+
+      <!-- Meest gebruikte Bedrijf -->
+      <div class="bg-slate-800 border border-sky-500/30 rounded-2xl p-4 flex flex-col items-center text-center shadow-lg">
+        <div class="w-14 h-14 rounded-full bg-sky-500/20 flex items-center justify-center mb-2">
+          <svg class="w-8 h-8 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 3.75h.008v.008h-.008v-.008zm0 3h.008v.008h-.008v-.008zm0 3h.008v.008h-.008v-.008z" />
+          </svg>
+        </div>
+        <span class="text-xs text-slate-400 uppercase tracking-wider">Top Bedrijf</span>
+        <span id="statTopBedrijf" class="text-base font-bold text-sky-400 mt-1 truncate w-full">-</span>
+        <span id="statTopBedrijfCount" class="text-xs text-slate-400">0 ritten</span>
+      </div>
+    </div>
+
+    <!-- Grafieken -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="bg-slate-800 p-5 rounded-2xl border border-slate-700 shadow-lg">
+        <h3 class="text-sm font-bold text-slate-200 mb-4">Punctualiteit (Op Tijd vs. Te Laat)</h3>
+        <canvas id="punctualiteitChart"></canvas>
+      </div>
+      <div class="bg-slate-800 p-5 rounded-2xl border border-slate-700 shadow-lg">
+        <h3 class="text-sm font-bold text-slate-200 mb-4">Ritten per Chauffeur & Bedrijf</h3>
+        <canvas id="chauffeurBedrijfChart"></canvas>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal voor Google Script URL -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 max-w-md w-full space-y-4">
+      <h3 class="text-lg font-bold text-amber-400">Google Sheet Koppeling</h3>
+      <p class="text-xs text-slate-300">Plak hier de Web-app URL van je Google Apps Script:</p>
+      <input type="url" id="scriptUrlInput" placeholder="https://script.google.com/macros/s/..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+      <div class="flex justify-end gap-2">
+        <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-lg bg-slate-700 text-sm">Sluiten</button>
+        <button onclick="saveScriptUrl()" class="px-4 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-sm">Opslaan</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Service Worker Registratie
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js');
+    }
+
+    let rittenData = [];
+    let chart1 = null;
+    let chart2 = null;
+
+    // Datum/Tijd helpers (DDMMJJJJ uu:mm <-> ISO input)
+    function formatToSheetDate(isoString) {
+      if (!isoString) return '';
+      const d = new Date(isoString);
+      if (isNaN(d.getTime())) return isoString;
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yyyy = d.getFullYear();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      return `${dd}${mm}${yyyy} ${hh}:${min}`;
+    }
+
+    function parseSheetDateToDateObj(sheetStr) {
+      if (!sheetStr) return null;
+      // Ondersteunt DDMMJJJJ uu:mm en DD-MM-JJJJ uu:mm
+      const clean = sheetStr.trim();
+      const match = clean.match(/^(\d{2})[-/]?(\d{2})[-/]?(\d{4})\s+(\d{2}):(\d{2})$/);
+      if (match) {
+        return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]), Number(match[4]), Number(match[5]));
+      }
+      const fallback = new Date(clean);
+      return isNaN(fallback.getTime()) ? null : fallback;
+    }
+
+    function dateObjToInputVal(d) {
+      if (!d || isNaN(d.getTime())) return '';
+      const tzOffset = d.getTimezoneOffset() * 60000;
+      return new Date(d.getTime() - tzOffset).toISOString().slice(0, 16);
+    }
+
+    function setNow(fieldId) {
+      const now = new Date();
+      document.getElementById(fieldId).value = dateObjToInputVal(now);
+      recalculateLogic();
+    }
+
+    function clearField(fieldId) {
+      document.getElementById(fieldId).value = '';
+      recalculateLogic();
+    }
+
+    // Bedrijfslogica uit tabblad "Uitleg"
+    function calculateRitStatusAndRemarks(afspraakDate, startDate, stopDate, currentRemark = '') {
+      const now = new Date();
+      let status = 'Open';
+      let autoRemarks = [];
+
+      if (afspraakDate) {
+        const min15Before = new Date(afspraakDate.getTime() - 15 * 60000);
+        const min15After = new Date(afspraakDate.getTime() + 15 * 60000);
+        const min48After = new Date(afspraakDate.getTime() + 48 * 60000);
+
+        if (stopDate) {
+          status = 'Aangekomen';
+        } else if (startDate) {
+          status = startDate > min15After ? 'Te laat onderweg' : 'Onderweg';
+        } else {
+          if (now < min15Before) {
+            status = 'Open';
+          } else if (now >= min15Before && now <= min15After) {
+            status = 'Afspraak bezig';
+          } else {
+            status = 'Te laat';
+          }
+        }
+
+        // Opmerking regels
+        if (startDate) {
+          if (startDate <= min15After) {
+            autoRemarks.push('Op tijd vertrokken');
+          } else {
+            autoRemarks.push('Te laat vertrokken');
+          }
+        }
+        if (stopDate) {
+          if (stopDate <= min48After) {
+            autoRemarks.push('Op tijd aangekomen');
+          } else if (stopDate > afspraakDate) {
+            autoRemarks.push('Te laat aangekomen');
+          }
+        }
+      }
+
+      // Behoud handmatige tekst en combineer met automatische opmerkingen
+      const knownAuto = ['Op tijd vertrokken', 'Te laat vertrokken', 'Op tijd aangekomen', 'Te laat aangekomen'];
+      let manualParts = currentRemark.split('|').map(s => s.trim()).filter(s => s && !knownAuto.includes(s));
+      const combinedRemark = [...autoRemarks, ...manualParts].join(' | ');
+
+      return { status, opmerking: combinedRemark };
+    }
+
+    function recalculateLogic() {
+      const afspraakVal = document.getElementById('afspraakField').value;
+      const startVal = document.getElementById('startField').value;
+      const stopVal = document.getElementById('stopField').value;
+      const currentRemark = document.getElementById('opmerkingField').value;
+
+      const afspraakDate = afspraakVal ? new Date(afspraakVal) : null;
+      const startDate = startVal ? new Date(startVal) : null;
+      const stopDate = stopVal ? new Date(stopVal) : null;
+
+      const res = calculateRitStatusAndRemarks(afspraakDate, startDate, stopDate, currentRemark);
+      document.getElementById('statusField').value = res.status;
+      document.getElementById('opmerkingField').value = res.opmerking;
+    }
+
+    // Herhaling berekenen
+    function calculateNextAppointment(afspraakDate, herhaling) {
+      if (!afspraakDate || !herhaling) return null;
+      const next = new Date(afspraakDate.getTime());
+
+      if (herhaling === 'Elke dag') {
+        next.setDate(next.getDate() + 1);
+      } else if (herhaling === 'Om de dag') {
+        next.setDate(next.getDate() + 2);
+      } else if (herhaling === 'Ma-wo-vrij') {
+        // 1=Ma, 3=Wo, 5=Vr
+        do { next.setDate(next.getDate() + 1); } while (![1, 3, 5].includes(next.getDay()));
+      } else if (herhaling === 'Di-do-za') {
+        // 2=Di, 4=Do, 6=Za
+        do { next.setDate(next.getDate() + 1); } while (![2, 4, 6].includes(next.getDay()));
+      } else {
+        return null;
+      }
+      return formatToSheetDate(next.toISOString());
+    }
+
+    // GPS Tussenstop ophalen
+    function addGpsStop() {
+      const btn = document.getElementById('gpsBtn');
+      btn.textContent = '⏳ Zoeken...';
+      if (!navigator.geolocation) {
+        alert('GPS wordt niet ondersteund op dit apparaat.');
+        btn.textContent = '📍 GPS Stop';
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        const tijdNu = formatToSheetDate(new Date().toISOString());
+        try {
+          const resp = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
+          const data = await resp.json();
+          const addr = data.address;
+          const straat = addr.road ? `${addr.road} ${addr.house_number || ''}`.trim() : '';
+          const plaats = addr.city || addr.town || addr.village || '';
+          const mooiAdres = [straat, plaats].filter(Boolean).join(', ') || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+          document.getElementById('tussenstopField').value = `${mooiAdres} (${tijdNu})`;
+        } catch (e) {
+          document.getElementById('tussenstopField').value = `${latitude.toFixed(5)}, ${longitude.toFixed(5)} (${tijdNu})`;
+        }
+        btn.textContent = '📍 GPS Stop';
+      }, () => {
+        alert('Kon locatie niet ophalen. Controleer GPS-toestemming.');
+        btn.textContent = '📍 GPS Stop';
+      });
+    }
+
+    // Data ophalen uit Google Sheet
+    async function loadData() {
+      const url = localStorage.getItem('taxi_script_url');
+      if (!url) {
+        document.getElementById('syncStatus').textContent = '⚠️ Stel eerst de Google Sheet URL in';
+        return;
+      }
+      document.getElementById('syncStatus').textContent = '⏳ Synchroniseren...';
+      try {
+        const res = await fetch(url);
+        const json = await res.json();
+        rittenData = json.ritten || [];
+
+        // Zelflerende datalists vullen
+        fillDatalist('naarList', json.instellingen?.naar || []);
+        fillDatalist('chauffeurList', json.instellingen?.chauffeur || []);
+        fillDatalist('bedrijfList', json.instellingen?.bedrijf || []);
+
+        renderRitten();
+        updateDashboard();
+        document.getElementById('syncStatus').textContent = `✅ Verbonden (${rittenData.length} ritten)`;
+      } catch (err) {
+        document.getElementById('syncStatus').textContent = '❌ Fout bij ophalen data';
+      }
+    }
+
+    function fillDatalist(id, items) {
+      const dl = document.getElementById(id);
+      dl.innerHTML = items.map(item => `<option value="${item}">`).join('');
+    }
+
+    // Rit opslaan
+    async function saveRit() {
+      const url = localStorage.getItem('taxi_script_url');
+      if (!url) return openSettingsModal();
+
+      recalculateLogic();
+      const btn = document.getElementById('saveBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Bezig met opslaan...';
+
+      const afspraakVal = document.getElementById('afspraakField').value;
+      const startVal = document.getElementById('startField').value;
+      const stopVal = document.getElementById('stopField').value;
+      const herhalingVal = document.getElementById('herhalingField').value;
+
+      const rit = {
+        rowIndex: document.getElementById('rowIndex').value ? Number(document.getElementById('rowIndex').value) : null,
+        status: document.getElementById('statusField').value,
+        herhaling: herhalingVal,
+        afspraak: formatToSheetDate(afspraakVal),
+        start: formatToSheetDate(startVal),
+        stop: formatToSheetDate(stopVal),
+        naar: document.getElementById('naarField').value.trim(),
+        tussenstop: document.getElementById('tussenstopField').value.trim(),
+        chauffeur: document.getElementById('chauffeurField').value.trim(),
+        bedrijf: document.getElementById('bedrijfField').value.trim(),
+        opmerking: document.getElementById('opmerkingField').value.trim()
+      };
+
+      // Controleer of Stop is ingevuld + Herhaling actief is -> maak nieuwe afspraak met lege tijd
+      let nieuweHerhaling = null;
+      if (stopVal && herhalingVal && afspraakVal) {
+        const volgendeDatum = calculateNextAppointment(new Date(afspraakVal), herhalingVal);
+        if (volgendeDatum) {
+          nieuweHerhaling = {
+            status: 'Open',
+            herhaling: herhalingVal,
+            afspraak: volgendeDatum,
+            naar: rit.naar,
+            chauffeur: rit.chauffeur,
+            bedrijf: rit.bedrijf
+          };
+        }
+      }
+
+      try {
+        await fetch(url, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'saveRit', rit, nieuweHerhaling })
+        });
+        resetForm();
+        await loadData();
+      } catch (e) {
+        alert('Opslaan mislukt. Controleer internetverbinding.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '💾 Opslaan in Google Sheet';
+      }
+    }
+
+    function renderRitten() {
+      const container = document.getElementById('rittenContainer');
+      if (rittenData.length === 0) {
+        container.innerHTML = '<p class="text-sm text-slate-400 text-center py-6">Nog geen ritten gevonden.</p>';
+        return;
+      }
+
+      container.innerHTML = [...rittenData].reverse().map(rit => {
+        // Real-time status check voor weergave
+        const aDate = parseSheetDateToDateObj(rit.afspraak);
+        const sDate = parseSheetDateToDateObj(rit.start);
+        const eDate = parseSheetDateToDateObj(rit.stop);
+        const live = calculateRitStatusAndRemarks(aDate, sDate, eDate, rit.opmerking);
+
+        let badgeColor = 'bg-slate-700 text-slate-200';
+        if (live.status.includes('Te laat')) badgeColor = 'bg-rose-500/20 text-rose-400 border border-rose-500/40';
+        else if (live.status === 'Aangekomen') badgeColor = 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40';
+        else if (live.status === 'Onderweg' || live.status === 'Afspraak bezig') badgeColor = 'bg-amber-500/20 text-amber-400 border border-amber-500/40';
+
+        return `
+          <div onclick='editRit(${JSON.stringify(rit).replace(/'/g, "&#39;")})' class="bg-slate-800 hover:bg-slate-750 border border-slate-700 rounded-xl p-4 cursor-pointer transition shadow">
+            <div class="flex justify-between items-start gap-2">
+              <div>
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full ${badgeColor}">${live.status}</span>
+                <h4 class="font-bold text-white mt-2">${rit.naar || 'Onbekende bestemming'}</h4>
+                <p class="text-xs text-slate-400 mt-0.5">📅 Afspraak: <strong class="text-slate-200">${rit.afspraak || '-'}</strong></p>
+              </div>
+              <div class="text-right text-xs text-slate-400">
+                <p>🚕 ${rit.chauffeur || '-'}</p>
+                <p>🏢 ${rit.bedrijf || '-'}</p>
+              </div>
+            </div>
+            ${live.opmerking ? `<p class="text-xs text-amber-300/90 mt-2 bg-slate-900/70 px-2.5 py-1.5 rounded-lg">${live.opmerking}</p>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function editRit(rit) {
+      document.getElementById('rowIndex').value = rit.rowIndex;
+      document.getElementById('herhalingField').value = rit.herhaling || '';
+      document.getElementById('afspraakField').value = dateObjToInputVal(parseSheetDateToDateObj(rit.afspraak));
+      document.getElementById('startField').value = dateObjToInputVal(parseSheetDateToDateObj(rit.start));
+      document.getElementById('stopField').value = dateObjToInputVal(parseSheetDateToDateObj(rit.stop));
+      document.getElementById('naarField').value = rit.naar || '';
+      document.getElementById('tussenstopField').value = rit.tussenstop || '';
+      document.getElementById('chauffeurField').value = rit.chauffeur || '';
+      document.getElementById('bedrijfField').value = rit.bedrijf || '';
+      document.getElementById('opmerkingField').value = rit.opmerking || '';
+      recalculateLogic();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function resetForm() {
+      document.getElementById('rowIndex').value = '';
+      document.getElementById('statusField').value = 'Open';
+      document.getElementById('herhalingField').value = '';
+      document.getElementById('afspraakField').value = '';
+      document.getElementById('startField').value = '';
+      document.getElementById('stopField').value = '';
+      document.getElementById('naarField').value = '';
+      document.getElementById('tussenstopField').value = '';
+      document.getElementById('chauffeurField').value = '';
+      document.getElementById('bedrijfField').value = '';
+      document.getElementById('opmerkingField').value = '';
+    }
+
+    // Dashboard berekeningen & Grafieken
+    function updateDashboard() {
+      let opTijd = 0;
+      let teLaat = 0;
+      const chauffeurs = {};
+      const bedrijven = {};
+
+      rittenData.forEach(rit => {
+        const opm = (rit.opmerking || '').toLowerCase();
+        const st = (rit.status || '').toLowerCase();
+
+        if (opm.includes('op tijd')) opTijd++;
+        if (opm.includes('te laat') || st.includes('te laat')) teLaat++;
+
+        if (rit.chauffeur) {
+          chauffeurs[rit.chauffeur] = (chauffeurs[rit.chauffeur] || 0) + 1;
+        }
+        if (rit.bedrijf) {
+          bedrijven[rit.bedrijf] = (bedrijven[rit.bedrijf] || 0) + 1;
+        }
+      });
+
+      document.getElementById('statOpTijd').textContent = opTijd;
+      document.getElementById('statTeLaat').textContent = teLaat;
+
+      const topChauffeur = Object.entries(chauffeurs).sort((a, b) => b[1] - a[1])[0];
+      document.getElementById('statTopChauffeur').textContent = topChauffeur ? topChauffeur[0] : '-';
+      document.getElementById('statTopChauffeurCount').textContent = topChauffeur ? `${topChauffeur[1]} ritten` : '0 ritten';
+
+      const topBedrijf = Object.entries(bedrijven).sort((a, b) => b[1] - a[1])[0];
+      document.getElementById('statTopBedrijf').textContent = topBedrijf ? topBedrijf[0] : '-';
+      document.getElementById('statTopBedrijfCount').textContent = topBedrijf ? `${topBedrijf[1]} ritten` : '0 ritten';
+
+      renderCharts(opTijd, teLaat, chauffeurs, bedrijven);
+    }
+
+    function renderCharts(opTijd, teLaat, chauffeurs, bedrijven) {
+      if (chart1) chart1.destroy();
+      if (chart2) chart2.destroy();
+
+      const ctx1 = document.getElementById('punctualiteitChart').getContext('2d');
+      chart1 = new Chart(ctx1, {
+        type: 'doughnut',
+        data: {
+          labels: ['Op Tijd', 'Te Laat'],
+          datasets: [{
+            data: [opTijd, teLaat],
+            backgroundColor: ['#10b981', '#f43f5e'],
+            borderWidth: 0
+          }]
+        },
+        options: { plugins: { legend: { labels: { color: '#e2e8f0' } } } }
+      });
+
+      const ctx2 = document.getElementById('chauffeurBedrijfChart').getContext('2d');
+      const labels = [...Object.keys(chauffeurs).map(c => `Chauffeur: ${c}`), ...Object.keys(bedrijven).map(b => `Bedrijf: ${b}`)];
+      const values = [...Object.values(chauffeurs), ...Object.values(bedrijven)];
+
+      chart2 = new Chart(ctx2, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'Aantal ritten',
+            data: values,
+            backgroundColor: '#f59e0b',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          scales: {
+            y: { beginAtZero: true, ticks: { color: '#94a3b8', stepSize: 1 } },
+            x: { ticks: { color: '#94a3b8' } }
+          },
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    // Tabs & Modal
+    function switchTab(tab) {
+      document.getElementById('view-ritten').classList.toggle('hidden', tab !== 'ritten');
+      document.getElementById('view-dashboard').classList.toggle('hidden', tab !== 'dashboard');
+
+      document.getElementById('tab-ritten').className = tab === 'ritten'
+        ? 'flex-1 py-3 text-sm font-semibold border-b-2 border-amber-400 text-amber-400'
+        : 'flex-1 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-400';
+
+      document.getElementById('tab-dashboard').className = tab === 'dashboard'
+        ? 'flex-1 py-3 text-sm font-semibold border-b-2 border-amber-400 text-amber-400'
+        : 'flex-1 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-400';
+
+      if (tab === 'dashboard') updateDashboard();
+    }
+
+    function openSettingsModal() {
+      document.getElementById('scriptUrlInput').value = localStorage.getItem('taxi_script_url') || '';
+      document.getElementById('settingsModal').classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    function saveScriptUrl() {
+      const val = document.getElementById('scriptUrlInput').value.trim();
+      localStorage.setItem('taxi_script_url', val);
+      closeSettingsModal();
+      loadData();
+    }
+
+    // Elke 30 seconden live status herberekenen en bij opstarten laden
+    setInterval(renderRitten, 30000);
+    window.addEventListener('DOMContentLoaded', loadData);
+  </script>
+</body>
+</html>
